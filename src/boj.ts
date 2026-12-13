@@ -466,7 +466,9 @@ export function normalizeSeriesRaw(
   const filtered: Observation[] = [];
   for (let i = 0; i < len; i++) {
     const rawVal = values[i];
-    if (rawVal === null || rawVal === undefined || rawVal === "") continue;
+    if (rawVal === null || rawVal === undefined) continue;
+    // Number() turns a blank string into zero, which would skew the latest change.
+    if (typeof rawVal === "string" && rawVal.trim() === "") continue;
     const num = typeof rawVal === "number" ? rawVal : Number(rawVal);
     if (!Number.isFinite(num)) continue;
 

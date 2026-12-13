@@ -273,3 +273,22 @@ describe("discontinued detection and BOJ client behaviors", () => {
     expect(res.note).toContain("上限");
   });
 });
+
+describe("blank BOJ observations", () => {
+  it("keeps reported zeros and skips whitespace placeholders in the latest period", () => {
+    const series = normalizeSeriesRaw("FM08", {
+      SERIES_CODE: "FXERD04",
+      FREQUENCY: "DAILY",
+      VALUES: {
+        SURVEY_DATES: [20261207, 20261208, 20261209, 20261210],
+        VALUES: ["1.5", " 0 ", "   ", "　"],
+      },
+    }, { limit: 2 });
+    expect(series.observations).toEqual([
+      { date: "2026-12-07", value: 1.5 },
+      { date: "2026-12-08", value: 0 },
+    ]);
+    expect(series.summary.delta).toBe(-1.5);
+    expect(series.summary.deltaPct).toBe(-100);
+  });
+});
