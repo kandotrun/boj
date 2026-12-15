@@ -292,3 +292,9 @@ describe("blank BOJ observations", () => {
     expect(series.summary.deltaPct).toBe(-100);
   });
 });
+
+it("rejects impossible daily bounds but preserves Gregorian leap days", () => {
+  expect(parseUserDate("2026-04-31")).toBeNull();
+  expect(parseUserDate("19000229")).toBeNull();
+  expect(parseUserDate("2000/02/29")).toEqual({ year: 2000, month: 2, day: 29 });
+});
