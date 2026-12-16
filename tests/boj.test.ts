@@ -298,3 +298,12 @@ it("rejects impossible daily bounds but preserves Gregorian leap days", () => {
   expect(parseUserDate("19000229")).toBeNull();
   expect(parseUserDate("2000/02/29")).toEqual({ year: 2000, month: 2, day: 29 });
 });
+
+it("reports an increase when a rate crosses zero from below", () => {
+  const summary = computeSummary([
+    { date: "2026-Q1", value: -0.25 },
+    { date: "2026-Q2", value: 0.125 },
+  ]);
+  expect(summary.delta).toBe(0.375);
+  expect(summary.deltaPct).toBe(150);
+});
