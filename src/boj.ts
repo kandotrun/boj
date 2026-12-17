@@ -223,6 +223,22 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+function resolveQuarter(spec: ParsedDateSpec, bound: "from" | "to"): number {
+  if (spec.quarter !== undefined) return spec.quarter;
+  if (spec.month !== undefined) return Math.ceil(spec.month / 3);
+  if (spec.half !== undefined) {
+    return bound === "from" ? (spec.half === 1 ? 1 : 3) : spec.half === 1 ? 2 : 4;
+  }
+  return bound === "from" ? 1 : 4;
+}
+
+function resolveHalf(spec: ParsedDateSpec, bound: "from" | "to"): number {
+  if (spec.half !== undefined) return spec.half;
+  if (spec.quarter !== undefined) return spec.quarter <= 2 ? 1 : 2;
+  if (spec.month !== undefined) return spec.month <= 6 ? 1 : 2;
+  return bound === "from" ? 1 : 2;
+}
+
 export function toBojDateParam(
   spec: ParsedDateSpec,
   bound: "from" | "to",
@@ -233,42 +249,10 @@ export function toBojDateParam(
     return String(spec.year);
   }
   if (freq === "QUARTERLY") {
-    const q =
-      spec.quarter ??
-      (spec.month !== undefined
-        ? spec.month <= 4
-          ? spec.month
-          : Math.ceil(spec.month / 3)
-        : spec.half !== undefined
-          ? bound === "from"
-            ? spec.half === 1
-              ? 1
-              : 3
-            : spec.half === 1
-              ? 2
-              : 4
-          : bound === "from"
-            ? 1
-            : 4);
-    return `${spec.year}${pad2(q)}`;
+    return `${spec.year}${pad2(resolveQuarter(spec, bound))}`;
   }
   if (freq === "SEMIANNUAL") {
-    const h =
-      spec.half ??
-      (spec.quarter !== undefined
-        ? spec.quarter <= 2
-          ? 1
-          : 2
-        : spec.month !== undefined
-          ? spec.month <= 2
-            ? spec.month
-            : spec.month <= 6
-              ? 1
-              : 2
-          : bound === "from"
-            ? 1
-            : 2);
-    return `${spec.year}${pad2(h)}`;
+    return `${spec.year}${pad2(resolveHalf(spec, bound))}`;
   }
   // DAILY, WEEKLY, MONTHLY, or unknown -> YYYYMM
   if (spec.month !== undefined) {
@@ -325,42 +309,12 @@ function boundSpecToNumeric(
 ): number {
   const freq = (frequency ?? "").toUpperCase();
   if (freq === "QUARTERLY") {
-    const q =
-      spec.quarter ??
-      (spec.month !== undefined
-        ? spec.month <= 4
-          ? spec.month
-          : Math.ceil(spec.month / 3)
-        : spec.half !== undefined
-          ? bound === "from"
-            ? spec.half === 1
-              ? 1
-              : 3
-            : spec.half === 1
-              ? 2
-              : 4
-          : bound === "from"
-            ? 1
-            : 4);
+    const q = resolveQuarter(spec, bound);
     const month = bound === "from" ? (q - 1) * 3 + 1 : q * 3;
     return spec.year * 10000 + month * 100 + (bound === "from" ? 1 : 31);
   }
   if (freq === "SEMIANNUAL") {
-    const h =
-      spec.half ??
-      (spec.quarter !== undefined
-        ? spec.quarter <= 2
-          ? 1
-          : 2
-        : spec.month !== undefined
-          ? spec.month <= 2
-            ? spec.month
-            : spec.month <= 6
-              ? 1
-              : 2
-          : bound === "from"
-            ? 1
-            : 2);
+    const h = resolveHalf(spec, bound);
     const month = bound === "from" ? (h === 1 ? 1 : 7) : h === 1 ? 6 : 12;
     return spec.year * 10000 + month * 100 + (bound === "from" ? 1 : 31);
   }
