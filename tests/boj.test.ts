@@ -307,3 +307,50 @@ it("reports an increase when a rate crosses zero from below", () => {
   expect(summary.delta).toBe(0.375);
   expect(summary.deltaPct).toBe(150);
 });
+
+it("maps calendar months chronologically for quarterly and semiannual bounds", () => {
+  expect(toBojDateParam(parseUserDate("2025-02")!, "from", "QUARTERLY")).toBe("202501");
+  expect(toBojDateParam(parseUserDate("2025-03-15")!, "from", "QUARTERLY")).toBe("202501");
+  expect(toBojDateParam(parseUserDate("2025-04")!, "to", "QUARTERLY")).toBe("202502");
+  expect(toBojDateParam(parseUserDate("2025-02")!, "from", "SEMIANNUAL")).toBe("202501");
+  expect(toBojDateParam(parseUserDate("2025-07-01")!, "to", "SEMIANNUAL")).toBe("202502");
+
+  const quarterly = normalizeSeriesRaw(
+    "CO",
+    {
+      SERIES_CODE: "TK99F0000601GCQ00000",
+      FREQUENCY: "QUARTERLY",
+      VALUES: {
+        SURVEY_DATES: [202501, 202502, 202503, 202504],
+        VALUES: [10, 11, 12, 13],
+      },
+    },
+    {
+      fromSpec: parseUserDate("2025-03"),
+      toSpec: parseUserDate("2025-05"),
+      limit: 12,
+    },
+  );
+  expect(quarterly.observations).toEqual([
+    { date: "2025-Q1", value: 10 },
+    { date: "2025-Q2", value: 11 },
+  ]);
+
+  const semiannual = normalizeSeriesRaw(
+    "EX",
+    {
+      SERIES_CODE: "SEMI01",
+      FREQUENCY: "SEMIANNUAL",
+      VALUES: {
+        SURVEY_DATES: [202501, 202502],
+        VALUES: [100, 200],
+      },
+    },
+    {
+      fromSpec: parseUserDate("2025-02"),
+      toSpec: parseUserDate("2025-03"),
+      limit: 12,
+    },
+  );
+  expect(semiannual.observations).toEqual([{ date: "2025-H1", value: 100 }]);
+});
