@@ -266,6 +266,9 @@ export async function dispatchJsonRpc(
   req: JsonRpcRequest,
   ctx?: FetchContext,
 ): Promise<JsonRpcResponse | null> {
+  if (req?.id != null && typeof req.id !== "string" && typeof req.id !== "number") {
+    return errorResponse(null, -32600, "Invalid Request: invalid id");
+  }
   if (!req || req.jsonrpc !== "2.0" || typeof req.method !== "string") {
     return errorResponse(null, -32600, "Invalid Request");
   }
