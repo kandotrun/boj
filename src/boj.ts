@@ -178,7 +178,8 @@ export function parseUserDate(input: string): ParsedDateSpec | null {
   const s = input.normalize("NFKC").trim().toUpperCase();
   if (!s) return null;
 
-  let m = s.match(/^(\d{4})[-/]?(\d{2})[-/]?(\d{2})$/);
+  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/)
+    ?? s.match(/^(\d{4})[-/]?(\d{2})[-/]?(\d{2})$/);
   if (m) {
     const year = Number(m[1]);
     const month = Number(m[2]);
