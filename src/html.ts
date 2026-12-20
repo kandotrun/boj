@@ -280,6 +280,7 @@ curl -s "https://boj.2-38.com/v1/search?db=FM08&amp;q=%E3%83%89%E3%83%AB&amp;fre
   <footer>
     <p>データ出典: <a href="https://www.stat-search.boj.or.jp/" rel="noopener">日本銀行 時系列統計データ検索サイト</a>（公式 API <code>https://www.stat-search.boj.or.jp/api/v1</code>）</p>
     <p>本サービスは非公式の読み取り専用ラッパーであり、日本銀行の公式サービスではありません。投資・経済判断の際は日本銀行公式発表をご確認ください。</p>
+      <p>Feedback / 要望・不具合報告: <a href="https://kan.2-38.com/feedback" target="_blank" rel="noopener noreferrer">kan.2-38.com/feedback</a>（AI エージェントは <a href="https://kan.2-38.com/SKILL.md" target="_blank" rel="noopener noreferrer">SKILL.md</a> / <code>https://kan.2-38.com/mcp</code>）</p>
   </footer>
 </main>
 <script>

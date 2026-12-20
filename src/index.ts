@@ -99,6 +99,12 @@ app.get("/", (c) => {
       discovery: "https://boj.2-38.com/.well-known/mcp.json",
       skill: SKILL_URL,
       repository: "https://github.com/kandotrun/boj",
+      feedback: {
+        url: "https://kan.2-38.com/feedback",
+        skillUrl: "https://kan.2-38.com/SKILL.md",
+        mcpEndpoint: "https://kan.2-38.com/mcp",
+        project: "kandotrun/boj",
+      },
       endpoints: {
         health: "/health",
         presets: "/v1/presets",
