@@ -676,9 +676,11 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
     return freq === "DAILY" || freq === "WEEKLY" ? CACHE_TTL_DAILY : CACHE_TTL_PERIODIC;
   };
 
+  let sentStartDate = startDate;
+  let sentEndDate = endDate;
   let raw: BojDataResponseRaw;
   try {
-    raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(startDate, endDate), {
+    raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(sentStartDate, sentEndDate), {
       ttlSeconds: ttlForResponse,
       ctx: params.ctx,
     });
@@ -688,8 +690,10 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
     if (
       err instanceof BojApiError &&
       (err.messageId === "M181015E" || err.messageId === "M181016E") &&
-      (startDate || endDate)
+      (sentStartDate || sentEndDate)
     ) {
+      sentStartDate = undefined;
+      sentEndDate = undefined;
       raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(undefined, undefined), {
         ttlSeconds: ttlForResponse,
         ctx: params.ctx,
@@ -699,7 +703,57 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
     }
   }
 
-  const resultSet = raw.RESULTSET ?? [];
+  let resultSet = raw.RESULTSET ?? [];
+  if (resultSet.length === 0 && !params.frequencyHint && (sentStartDate || sentEndDate)) {
+    // When frequency wasn't known ahead of time, a YYYYMM bound (e.g. 202504 for 2025-Q2)
+    // can be accepted by BOJ as a later quarter/half (2025-Q4) and return an empty RESULTSET.
+    raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(undefined, undefined), {
+      ttlSeconds: ttlForResponse,
+      ctx: params.ctx,
+    });
+    resultSet = raw.RESULTSET ?? [];
+  } else if (resultSet.length > 0 && (sentStartDate || sentEndDate) && (fromSpec || toSpec)) {
+    // Check if BOJ interpreted YYYYMM bounds under a coarser actual frequency
+    // (QUARTERLY / SEMIANNUAL / ANNUAL) in a way that truncated the requested window.
+    let needsRefetch = false;
+    const targetFreqs = new Set<string>();
+    let allHaveKnownFreq = true;
+    for (const series of resultSet) {
+      const actualFreq = (series.FREQUENCY ?? "").trim().toUpperCase();
+      if (!actualFreq) {
+        allHaveKnownFreq = false;
+        continue;
+      }
+      targetFreqs.add(actualFreq);
+      const expectedStart = fromSpec ? toBojDateParam(fromSpec, "from", actualFreq) : undefined;
+      const expectedEnd = toSpec ? toBojDateParam(toSpec, "to", actualFreq) : undefined;
+      if (
+        sentStartDate &&
+        expectedStart &&
+        (expectedStart.length !== sentStartDate.length || expectedStart < sentStartDate)
+      ) {
+        needsRefetch = true;
+      }
+      if (
+        sentEndDate &&
+        expectedEnd &&
+        (expectedEnd.length !== sentEndDate.length || expectedEnd > sentEndDate)
+      ) {
+        needsRefetch = true;
+      }
+    }
+    if (needsRefetch) {
+      const refetchFreq = allHaveKnownFreq && targetFreqs.size === 1 ? [...targetFreqs][0] : undefined;
+      const retryStart = refetchFreq && fromSpec ? toBojDateParam(fromSpec, "from", refetchFreq) : undefined;
+      const retryEnd = refetchFreq && toSpec ? toBojDateParam(toSpec, "to", refetchFreq) : undefined;
+      raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(retryStart, retryEnd), {
+        ttlSeconds: ttlForResponse,
+        ctx: params.ctx,
+      });
+      resultSet = raw.RESULTSET ?? [];
+    }
+  }
+
   if (resultSet.length === 0) {
     throw new BojApiError(`No series returned for ${db}:${code}`, 404);
   }
