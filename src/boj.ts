@@ -659,7 +659,7 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
     endDate = def.endDate;
   }
 
-  const buildUrl = (sd?: string, ed?: string): string => {
+  const buildUrl = (sd?: string, ed?: string, startPosition?: number): string => {
     const qs = new URLSearchParams({
       format: "json",
       lang: "jp",
@@ -668,6 +668,7 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
     });
     if (sd) qs.set("startDate", sd);
     if (ed) qs.set("endDate", ed);
+    if (startPosition !== undefined) qs.set("startPosition", String(startPosition));
     return `${BOJ_API_BASE}/getDataCode?${qs.toString()}`;
   };
 
@@ -676,14 +677,68 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
     return freq === "DAILY" || freq === "WEEKLY" ? CACHE_TTL_DAILY : CACHE_TTL_PERIODIC;
   };
 
+  const MAX_DATA_PAGES = 20;
+  const fetchDataPages = async (sd?: string, ed?: string): Promise<BojDataSeriesRaw[]> => {
+    const byCode = new Map<string, BojDataSeriesRaw>();
+    const ordered: BojDataSeriesRaw[] = [];
+    const seenPositions = new Set<number>();
+    let nextPos: number | undefined;
+
+    for (let page = 0; page < MAX_DATA_PAGES; page++) {
+      const pageData = await fetchBojJson<BojDataResponseRaw>(buildUrl(sd, ed, nextPos), {
+        ttlSeconds: ttlForResponse,
+        ctx: params.ctx,
+      });
+
+      for (const entry of pageData.RESULTSET ?? []) {
+        const existing = byCode.get(entry.SERIES_CODE);
+        if (existing) {
+          existing.VALUES = {
+            SURVEY_DATES: [
+              ...(existing.VALUES?.SURVEY_DATES ?? []),
+              ...(entry.VALUES?.SURVEY_DATES ?? []),
+            ],
+            VALUES: [
+              ...(existing.VALUES?.VALUES ?? []),
+              ...(entry.VALUES?.VALUES ?? []),
+            ],
+          };
+        } else {
+          const copy: BojDataSeriesRaw = {
+            ...entry,
+            VALUES: entry.VALUES
+              ? {
+                  SURVEY_DATES: [...(entry.VALUES.SURVEY_DATES ?? [])],
+                  VALUES: [...(entry.VALUES.VALUES ?? [])],
+                }
+              : undefined,
+          };
+          byCode.set(entry.SERIES_CODE, copy);
+          ordered.push(copy);
+        }
+      }
+
+      const rawNext = pageData.NEXTPOSITION;
+      if (
+        typeof rawNext !== "number" ||
+        !Number.isInteger(rawNext) ||
+        rawNext <= 0 ||
+        seenPositions.has(rawNext)
+      ) {
+        break;
+      }
+      seenPositions.add(rawNext);
+      nextPos = rawNext;
+    }
+
+    return ordered;
+  };
+
   let sentStartDate = startDate;
   let sentEndDate = endDate;
-  let raw: BojDataResponseRaw;
+  let resultSet: BojDataSeriesRaw[];
   try {
-    raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(sentStartDate, sentEndDate), {
-      ttlSeconds: ttlForResponse,
-      ctx: params.ctx,
-    });
+    resultSet = await fetchDataPages(sentStartDate, sentEndDate);
   } catch (err) {
     // If frequency wasn't known ahead of time and BOJ rejected the date format
     // (e.g., YYYYMM sent to QUARTERLY/ANNUAL series), retry without date params and filter client-side.
@@ -694,24 +749,21 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
     ) {
       sentStartDate = undefined;
       sentEndDate = undefined;
-      raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(undefined, undefined), {
-        ttlSeconds: ttlForResponse,
-        ctx: params.ctx,
-      });
+      resultSet = await fetchDataPages(undefined, undefined);
     } else {
       throw err;
     }
   }
 
-  let resultSet = raw.RESULTSET ?? [];
-  if (resultSet.length === 0 && !params.frequencyHint && (sentStartDate || sentEndDate)) {
-    // When frequency wasn't known ahead of time, a YYYYMM bound (e.g. 202504 for 2025-Q2)
+  if (
+    resultSet.length === 0 &&
+    !params.frequencyHint &&
+    sentStartDate &&
+    /^\d{4}0[2-4]$/.test(sentStartDate)
+  ) {
+    // When frequency wasn't known ahead of time, a YYYY02..YYYY04 startDate (e.g. 202504 for 2025-Q2)
     // can be accepted by BOJ as a later quarter/half (2025-Q4) and return an empty RESULTSET.
-    raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(undefined, undefined), {
-      ttlSeconds: ttlForResponse,
-      ctx: params.ctx,
-    });
-    resultSet = raw.RESULTSET ?? [];
+    resultSet = await fetchDataPages(undefined, undefined);
   } else if (resultSet.length > 0 && (sentStartDate || sentEndDate) && (fromSpec || toSpec)) {
     // Check if BOJ interpreted YYYYMM bounds under a coarser actual frequency
     // (QUARTERLY / SEMIANNUAL / ANNUAL) in a way that truncated the requested window.
@@ -746,11 +798,7 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
       const refetchFreq = allHaveKnownFreq && targetFreqs.size === 1 ? [...targetFreqs][0] : undefined;
       const retryStart = refetchFreq && fromSpec ? toBojDateParam(fromSpec, "from", refetchFreq) : undefined;
       const retryEnd = refetchFreq && toSpec ? toBojDateParam(toSpec, "to", refetchFreq) : undefined;
-      raw = await fetchBojJson<BojDataResponseRaw>(buildUrl(retryStart, retryEnd), {
-        ttlSeconds: ttlForResponse,
-        ctx: params.ctx,
-      });
-      resultSet = raw.RESULTSET ?? [];
+      resultSet = await fetchDataPages(retryStart, retryEnd);
     }
   }
 

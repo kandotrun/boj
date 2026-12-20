@@ -521,4 +521,82 @@ describe("unknown-frequency quarterly/semiannual date-bound refetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(series[0]?.observations).toEqual([{ date: "2025-Q1", value: 10 }]);
   });
+
+  it("follows NEXTPOSITION pages during frequency-corrected refetches without dropping trailing series", async () => {
+    const seenUrls: string[] = [];
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async (input) => {
+        seenUrls.push(String(input));
+        return new Response(
+          JSON.stringify({
+            STATUS: 200,
+            NEXTPOSITION: null,
+            RESULTSET: [
+              { SERIES_CODE: "S1", FREQUENCY: "QUARTERLY", VALUES: { SURVEY_DATES: [202502], VALUES: [11] } },
+              { SERIES_CODE: "S2", FREQUENCY: "QUARTERLY", VALUES: { SURVEY_DATES: [202502], VALUES: [21] } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      })
+      .mockImplementationOnce(async (input) => {
+        seenUrls.push(String(input));
+        return new Response(
+          JSON.stringify({
+            STATUS: 200,
+            NEXTPOSITION: 2,
+            RESULTSET: [
+              { SERIES_CODE: "S1", FREQUENCY: "QUARTERLY", VALUES: { SURVEY_DATES: [202501, 202502], VALUES: [10, 11] } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      })
+      .mockImplementationOnce(async (input) => {
+        seenUrls.push(String(input));
+        return new Response(
+          JSON.stringify({
+            STATUS: 200,
+            NEXTPOSITION: null,
+            RESULTSET: [
+              { SERIES_CODE: "S2", FREQUENCY: "QUARTERLY", VALUES: { SURVEY_DATES: [202501, 202502], VALUES: [20, 21] } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+    const series = await fetchSeriesData({
+      db: "FF",
+      code: "S1,S2",
+      from: "2025-02",
+      to: "2025-03",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(new URL(seenUrls[2]!).searchParams.get("startPosition")).toBe("2");
+    expect(series.map((s) => s.code)).toEqual(["S1", "S2"]);
+    expect(series[0]?.observations).toEqual([{ date: "2025-Q1", value: 10 }]);
+    expect(series[1]?.observations).toEqual([{ date: "2025-Q1", value: 20 }]);
+  });
+
+  it("does not retry empty RESULTSET when startDate cannot overshoot a coarser frequency", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ STATUS: 200, MESSAGEID: "M181030I", RESULTSET: [] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await expect(
+      fetchSeriesData({
+        db: "CO",
+        code: "TK99F0000601GCQ00000",
+        from: "2025-01",
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
