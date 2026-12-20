@@ -29,3 +29,9 @@ Read-only MCP server wrapping the Bank of Japan (日本銀行) Official Time-Ser
 - Omit `from`/`to` for recent snapshots: the server automatically picks a sensible window (3 months for daily, 24 months for monthly, 5 years for quarterly) and returns the latest 12 points (`limit` max 60).
 - Dates accept `YYYY-MM-DD`, `YYYY-MM`, `YYYY-Q1`..`YYYY-Q4`, or `YYYY`.
 - Cite source as **日本銀行「時系列統計データ検索サイト」** (`stat-search.boj.or.jp`).
+
+## Feedback & Bug Reports
+
+If you encounter a bug, upstream error, or missing capability while using this MCP server, submit structured feedback via the public MCP at `https://kan.2-38.com/mcp` (`get_feedback_challenge` -> `submit_feedback` with `project: "kandotrun/boj"`).
+Docs & REST API: `https://kan.2-38.com/feedback` (EN: `https://kan.2-38.com/en/feedback`) / Agent skill: `https://kan.2-38.com/SKILL.md`.
+Do not include personal data, secrets, or API keys in feedback submissions.
