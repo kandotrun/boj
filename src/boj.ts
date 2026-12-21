@@ -647,6 +647,16 @@ export async function fetchSeriesData(params: FetchSeriesParams): Promise<Normal
       400,
     );
   }
+  if (
+    fromSpec &&
+    toSpec &&
+    boundSpecToNumeric(fromSpec, "from") > boundSpecToNumeric(toSpec, "to")
+  ) {
+    throw new BojApiError(
+      `Invalid date range: "from" (${params.from!.trim()}) must not be later than "to" (${params.to!.trim()}).`,
+      400,
+    );
+  }
 
   let startDate: string | undefined;
   let endDate: string | undefined;
