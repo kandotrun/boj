@@ -397,4 +397,33 @@ describe("MCP Streamable HTTP & SEP-2640", () => {
     expect(series.result.structuredContent).toBeUndefined();
     expect(series.result.content[0]?.text).toContain("FM08:FXERD04");
   });
+
+  it("returns 400 on REST and isError on MCP when from is later than to without contacting BOJ", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected upstream BOJ API fetch"));
+
+    const restRes = await app.request(
+      "https://boj.2-38.com/v1/indicators/usdjpy?from=2026-12-10&to=2026-12-08",
+    );
+    expect(restRes.status).toBe(400);
+    const restBody = (await restRes.json()) as { error: string };
+    expect(restBody.error).toContain("from");
+
+    const mcpRes = await mcpPost({
+      jsonrpc: "2.0",
+      id: 14,
+      method: "tools/call",
+      params: {
+        name: "get_indicator",
+        arguments: { indicator: "usdjpy", from: "2026-12-10", to: "2026-12-08" },
+      },
+    });
+    const mcpBody = (await mcpRes.json()) as {
+      result: { isError?: boolean; content: Array<{ text: string }> };
+    };
+    expect(mcpBody.result.isError).toBe(true);
+    expect(mcpBody.result.content[0]?.text).toContain("from");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

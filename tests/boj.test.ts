@@ -600,3 +600,77 @@ describe("unknown-frequency quarterly/semiannual date-bound refetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("inverted date bound validation", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("rejects inverted daily, monthly, quarterly, semiannual, and yearly bounds before calling BOJ API", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected upstream BOJ API fetch"));
+
+    const invertedPairs: Array<[string, string]> = [
+      ["2026-12-10", "2026-12-08"],
+      ["2026-06", "2025-12"],
+      ["2025-Q3", "2025-05"],
+      ["2025-04", "2025-Q1"],
+      ["2025-H2", "2025-Q2"],
+      ["2026", "2025"],
+    ];
+
+    for (const [from, to] of invertedPairs) {
+      await expect(
+        fetchSeriesData({
+          db: "FM08",
+          code: "FXERD04",
+          frequencyHint: "DAILY",
+          from,
+          to,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows overlapping cross-granularity bounds and equal bounds", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          STATUS: 200,
+          RESULTSET: [
+            {
+              SERIES_CODE: "FXERD04",
+              FREQUENCY: "DAILY",
+              VALUES: { SURVEY_DATES: [20250215], VALUES: [152.5] },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const validPairs: Array<[string, string]> = [
+      ["2025-02-15", "2025-02-15"],
+      ["2025-02", "2025-Q1"],
+      ["2025-Q1", "2025-02"],
+      ["2025-02-15", "2025-02"],
+      ["2025-02", "2025-02-15"],
+    ];
+
+    for (const [from, to] of validPairs) {
+      const res = await fetchSeriesData({
+        db: "FM08",
+        code: "FXERD04",
+        frequencyHint: "DAILY",
+        from,
+        to,
+      });
+      expect(res[0]?.observations).toEqual([{ date: "2025-02-15", value: 152.5 }]);
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(validPairs.length);
+  });
+});
