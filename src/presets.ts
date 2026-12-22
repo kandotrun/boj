@@ -526,7 +526,20 @@ export function resolveIndicator(input: string): ResolvedIndicator | null {
     }
   }
 
-  // 3. Partial match on slug / aliases / Japanese or English name
+  // 3. Exact Japanese or English name match
+  for (const preset of PRESETS) {
+    if (normalizeKey(preset.nameJa) === key || normalizeKey(preset.nameEn) === key) {
+      return { kind: "preset", preset };
+    }
+  }
+
+  // 4. Ranked partial match on slug / aliases / Japanese or English name
+  // Prefer the longest matched token, then query-inside-haystack, then tighter coverage.
+  let bestPreset: Preset | null = null;
+  let bestMatchedLen = 0;
+  let bestQueryInHaystack = 0;
+  let bestCoverage = 0;
+
   for (const preset of PRESETS) {
     const haystacks = [
       normalizeKey(preset.slug),
@@ -534,9 +547,42 @@ export function resolveIndicator(input: string): ResolvedIndicator | null {
       normalizeKey(preset.nameJa),
       normalizeKey(preset.nameEn),
     ];
-    if (haystacks.some((h) => h.includes(key) || (key.length >= 2 && key.includes(h) && h.length >= 2))) {
-      return { kind: "preset", preset };
+
+    for (const h of haystacks) {
+      if (!h) continue;
+      let matchedLen = 0;
+      let queryInHaystack = 0;
+      let coverage = 0;
+
+      if (h.includes(key)) {
+        matchedLen = key.length;
+        queryInHaystack = 1;
+        coverage = key.length / h.length;
+      } else if (key.length >= 2 && key.includes(h) && h.length >= 2) {
+        matchedLen = h.length;
+        queryInHaystack = 0;
+        coverage = h.length / key.length;
+      } else {
+        continue;
+      }
+
+      const isBetter =
+        matchedLen > bestMatchedLen ||
+        (matchedLen === bestMatchedLen &&
+          (queryInHaystack > bestQueryInHaystack ||
+            (queryInHaystack === bestQueryInHaystack && coverage > bestCoverage)));
+
+      if (isBetter) {
+        bestPreset = preset;
+        bestMatchedLen = matchedLen;
+        bestQueryInHaystack = queryInHaystack;
+        bestCoverage = coverage;
+      }
     }
+  }
+
+  if (bestPreset) {
+    return { kind: "preset", preset: bestPreset };
   }
 
   return null;
