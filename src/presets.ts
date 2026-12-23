@@ -526,7 +526,19 @@ export function resolveIndicator(input: string): ResolvedIndicator | null {
     }
   }
 
-  // 3. Partial match on slug / aliases / Japanese or English name
+  // 3. Exact Japanese or English name match
+  for (const preset of PRESETS) {
+    if (normalizeKey(preset.nameJa) === key || normalizeKey(preset.nameEn) === key) {
+      return { kind: "preset", preset };
+    }
+  }
+
+  // 4. Ranked partial match on slug / aliases / Japanese or English name
+  // Prefer the longest matched token, then query-inside-haystack, preserving PRESETS order on ties.
+  let bestPreset: Preset | null = null;
+  let bestMatchedLen = 0;
+  let bestQueryInHaystack = 0;
+
   for (const preset of PRESETS) {
     const haystacks = [
       normalizeKey(preset.slug),
@@ -534,9 +546,36 @@ export function resolveIndicator(input: string): ResolvedIndicator | null {
       normalizeKey(preset.nameJa),
       normalizeKey(preset.nameEn),
     ];
-    if (haystacks.some((h) => h.includes(key) || (key.length >= 2 && key.includes(h) && h.length >= 2))) {
-      return { kind: "preset", preset };
+
+    for (const h of haystacks) {
+      if (!h) continue;
+      let matchedLen = 0;
+      let queryInHaystack = 0;
+
+      if (h.includes(key)) {
+        matchedLen = key.length;
+        queryInHaystack = 1;
+      } else if (key.length >= 2 && key.includes(h) && h.length >= 2) {
+        matchedLen = h.length;
+        queryInHaystack = 0;
+      } else {
+        continue;
+      }
+
+      const isBetter =
+        matchedLen > bestMatchedLen ||
+        (matchedLen === bestMatchedLen && queryInHaystack > bestQueryInHaystack);
+
+      if (isBetter) {
+        bestPreset = preset;
+        bestMatchedLen = matchedLen;
+        bestQueryInHaystack = queryInHaystack;
+      }
     }
+  }
+
+  if (bestPreset) {
+    return { kind: "preset", preset: bestPreset };
   }
 
   return null;

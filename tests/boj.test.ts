@@ -77,6 +77,87 @@ describe("presets and indicator resolution", () => {
     expect(resolveIndicator("completely_unknown_xyz_999")).toBeNull();
   });
 
+  it("resolves every preset by its own slug, Japanese name, and English name", () => {
+    for (const preset of PRESETS) {
+      expect(resolveIndicator(preset.slug), `slug=${preset.slug}`).toMatchObject({
+        kind: "preset",
+        preset: { slug: preset.slug },
+      });
+      expect(resolveIndicator(preset.nameJa), `nameJa=${preset.nameJa}`).toMatchObject({
+        kind: "preset",
+        preset: { slug: preset.slug },
+      });
+      expect(resolveIndicator(preset.nameEn), `nameEn=${preset.nameEn}`).toMatchObject({
+        kind: "preset",
+        preset: { slug: preset.slug },
+      });
+    }
+  });
+
+  it("prefers more specific partial preset matches over earlier generic aliases", () => {
+    expect(resolveIndicator("ドル円9時時点")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy_9am" },
+    });
+    expect(resolveIndicator("USD/JPY 9:00")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy_9am" },
+    });
+    expect(resolveIndicator("ドル円月次平均")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy_monthly" },
+    });
+    expect(resolveIndicator("短観大企業製造業DI")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "tankan_large_mfg" },
+    });
+    expect(resolveIndicator("短観大企業非製造業DI")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "tankan_large_nonmfg" },
+    });
+    expect(resolveIndicator("日銀短観 製造業")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "tankan_mfg" },
+    });
+    expect(resolveIndicator("日銀短観 非製造業")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "tankan_nonmfg" },
+    });
+    expect(resolveIndicator("マネーストック M3 平均")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "m3" },
+    });
+    expect(resolveIndicator("国際収支 貿易サービス収支")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "trade_services" },
+    });
+    // Generic queries still resolve to the primary representative indicator in PRESETS order
+    expect(resolveIndicator("ドル円スポット")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy", code: "FXERD04" },
+    });
+    expect(resolveIndicator("USD/JPY Spot")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy", code: "FXERD04" },
+    });
+    expect(resolveIndicator("東京市場 ドル・円 スポット")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy", code: "FXERD04" },
+    });
+    expect(resolveIndicator("Effective Exchange Rate")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "neer" },
+    });
+    expect(resolveIndicator("ユーロ")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "eurusd" },
+    });
+    expect(resolveIndicator("非製造業")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "tankan_nonmfg" },
+    });
+  });
+
   it("lists presets filtered by English or Japanese category", () => {
     expect(listPresets().length).toBe(PRESETS.length);
     const fx = listPresets("fx");
