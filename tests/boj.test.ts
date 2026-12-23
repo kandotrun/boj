@@ -131,7 +131,23 @@ describe("presets and indicator resolution", () => {
       kind: "preset",
       preset: { slug: "trade_services" },
     });
-    // Generic queries still resolve to the primary indicator
+    // Generic queries still resolve to the primary representative indicator in PRESETS order
+    expect(resolveIndicator("ドル円スポット")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy", code: "FXERD04" },
+    });
+    expect(resolveIndicator("USD/JPY Spot")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy", code: "FXERD04" },
+    });
+    expect(resolveIndicator("東京市場 ドル・円 スポット")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "usdjpy", code: "FXERD04" },
+    });
+    expect(resolveIndicator("Effective Exchange Rate")).toMatchObject({
+      kind: "preset",
+      preset: { slug: "neer" },
+    });
     expect(resolveIndicator("ユーロ")).toMatchObject({
       kind: "preset",
       preset: { slug: "eurusd" },

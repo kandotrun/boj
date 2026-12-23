@@ -534,11 +534,10 @@ export function resolveIndicator(input: string): ResolvedIndicator | null {
   }
 
   // 4. Ranked partial match on slug / aliases / Japanese or English name
-  // Prefer the longest matched token, then query-inside-haystack, then tighter coverage.
+  // Prefer the longest matched token, then query-inside-haystack, preserving PRESETS order on ties.
   let bestPreset: Preset | null = null;
   let bestMatchedLen = 0;
   let bestQueryInHaystack = 0;
-  let bestCoverage = 0;
 
   for (const preset of PRESETS) {
     const haystacks = [
@@ -552,31 +551,25 @@ export function resolveIndicator(input: string): ResolvedIndicator | null {
       if (!h) continue;
       let matchedLen = 0;
       let queryInHaystack = 0;
-      let coverage = 0;
 
       if (h.includes(key)) {
         matchedLen = key.length;
         queryInHaystack = 1;
-        coverage = key.length / h.length;
       } else if (key.length >= 2 && key.includes(h) && h.length >= 2) {
         matchedLen = h.length;
         queryInHaystack = 0;
-        coverage = h.length / key.length;
       } else {
         continue;
       }
 
       const isBetter =
         matchedLen > bestMatchedLen ||
-        (matchedLen === bestMatchedLen &&
-          (queryInHaystack > bestQueryInHaystack ||
-            (queryInHaystack === bestQueryInHaystack && coverage > bestCoverage)));
+        (matchedLen === bestMatchedLen && queryInHaystack > bestQueryInHaystack);
 
       if (isBetter) {
         bestPreset = preset;
         bestMatchedLen = matchedLen;
         bestQueryInHaystack = queryInHaystack;
-        bestCoverage = coverage;
       }
     }
   }
